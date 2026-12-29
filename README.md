@@ -1,5 +1,7 @@
 # ThreatLens
 
+[![CI](https://github.com/deepakgudi-pixel/Threatlens/actions/workflows/ci.yml/badge.svg)](https://github.com/deepakgudi-pixel/Threatlens/actions/workflows/ci.yml)
+
 Terminal IOC enrichment with a transparent, community-weighted verdict for IP addresses and domains.
 
 Enter an IP or domain and ThreatLens queries several public threat-intelligence and registration sources concurrently, then combines the threat feeds into a single 0–100 consensus score with a confidence level based on feed coverage. Registration and geolocation details (WHOIS/RDAP, IPinfo) are shown as context and are never scored.
@@ -14,7 +16,8 @@ Requires Python 3.10+ (CI tests 3.10 through 3.13). Runtime dependencies are
 `httpx` and `rich`.
 
 ```bash
-git clone <your-fork-url> threatlens && cd threatlens   # or use an existing checkout
+git clone https://github.com/deepakgudi-pixel/Threatlens.git
+cd Threatlens
 uv sync --extra dev                                      # runtime + dev tooling
 
 uv run threatlens config --init      # creates ~/.config/threatlens/.env (mode 600) if absent
