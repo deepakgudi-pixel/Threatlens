@@ -193,6 +193,38 @@ def test_request_json_success_and_nested_error_extraction():
     assert "non-JSON" in exc.value.message
 
 
+def test_request_json_does_not_follow_redirects_by_default():
+    seen: list[httpx.Request] = []
+
+    def redirect_handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.host == "api.example.test":
+            return httpx.Response(302, headers={"Location": "https://other.example.test/steal"})
+        return httpx.Response(200, json={"leaked": True})
+
+    async def run(follow: bool):
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(redirect_handler),
+            follow_redirects=False,
+        ) as client:
+            return await request_json(
+                client,
+                "https://api.example.test/check",
+                headers={"x-apikey": "secret"},
+                follow_redirects=follow,
+            )
+
+    with pytest.raises(ProviderError) as exc:
+        asyncio.run(run(False))
+    assert exc.value.status == "error"
+    assert "HTTP 302" in exc.value.message
+    assert [r.url.host for r in seen] == ["api.example.test"]
+
+    seen.clear()
+    assert asyncio.run(run(True)) == {"leaked": True}
+    assert [r.url.host for r in seen] == ["api.example.test", "other.example.test"]
+
+
 # ---------------------------------------------------------------------------
 # VirusTotal
 # ---------------------------------------------------------------------------
@@ -334,6 +366,9 @@ def test_virustotal_http_errors(isolated_env, status, body, headers, expected_st
     [
         [],
         {},
+        {"data": None},
+        {"data": "not-a-dict"},
+        {"data": []},
         {"data": {"attributes": {}}},
         {"data": {"attributes": {"last_analysis_stats": {}}}},
         {
@@ -498,6 +533,11 @@ def test_abuseipdb_http_errors(isolated_env, status, body, headers, expected_sta
         {},
         {"data": {}},
         {"data": {"abuseConfidenceScore": "not-a-number"}},
+        {"data": {"abuseConfidenceScore": "NaN"}},
+        {"data": {"abuseConfidenceScore": "inf"}},
+        {"data": {"abuseConfidenceScore": "-inf"}},
+        {"data": {"abuseConfidenceScore": True}},
+        {"data": {"abuseConfidenceScore": False}},
         {"data": {"abuseConfidenceScore": None}},
     ],
 )
@@ -657,6 +697,53 @@ def test_otx_rejected_false_positive_report_does_not_override(isolated_env):
     assert result.score == expected
     assert result.summary == "1 community pulse references this indicator."
     assert facts_dict(result)["Top pulses"] == "Active pulse"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Not a false positive",
+        "Not whitelisted",
+        "Removed from whitelist",
+        "No longer on the whitelist",
+        "False positive report rejected",
+        "Whitelisted: no",
+    ],
+)
+def test_otx_negated_validation_text_does_not_override(isolated_env, message):
+    payload = otx_payload(
+        2,
+        pulses=[{"name": "Active pulse"}],
+        validation=[{"source": "community", "name": "Analyst note", "message": message}],
+    )
+    result, _ = call_provider(
+        OTXProvider(make_settings()),
+        "203.0.113.5",
+        lambda request: httpx.Response(200, json=payload),
+    )
+    expected = round(100.0 * (1.0 - math.exp(-2 / 6.0)), 1)
+    assert result.score == expected
+    assert facts_dict(result)["Top pulses"] == "Active pulse"
+
+
+def test_otx_positive_free_text_validation_still_overrides(isolated_env):
+    payload = otx_payload(
+        2,
+        pulses=[{"name": "Noisy pulse"}],
+        validation=[
+            {
+                "source": "community",
+                "name": "Analyst note",
+                "message": "Known false positive — shared CDN",
+            }
+        ],
+    )
+    result, _ = call_provider(
+        OTXProvider(make_settings()),
+        "203.0.113.5",
+        lambda request: httpx.Response(200, json=payload),
+    )
+    assert result.score == 0.0
 
 
 def test_otx_zero_pulses_is_a_clean_vote(isolated_env):
@@ -1250,6 +1337,34 @@ def test_whois_no_match_is_not_found(monkeypatch, isolated_env):
     with pytest.raises(ProviderError) as exc:
         WhoisProvider(make_settings())._whois_lookup(parse_target("nope-example.com"))
     assert exc.value.status == "not_found"
+
+
+def test_whois_rdap_fallback_follows_redirects(monkeypatch, isolated_env):
+    fake_whois(
+        monkeypatch,
+        {"whois.iana.org": ProviderError("error", "WHOIS query to whois.iana.org timed out.")},
+    )
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.host == "rdap.org":
+            return httpx.Response(
+                302,
+                headers={"Location": "https://rdap.verisign.com/com/v1/domain/example.com"},
+            )
+        return httpx.Response(200, json=RDAP_DOMAIN)
+
+    async def run():
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(handler),
+            follow_redirects=False,
+        ) as client:
+            return await WhoisProvider(make_settings()).fetch(parse_target("example.com"), client)
+
+    result = asyncio.run(run())
+    assert [r.url.host for r in seen] == ["rdap.org", "rdap.verisign.com"]
+    assert result.status == STATUS_OK
 
 
 def test_whois_rdap_fallback_domain(monkeypatch, isolated_env):

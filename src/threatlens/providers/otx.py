@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 from urllib.parse import quote
 
@@ -34,16 +35,34 @@ def _validation_items(data: dict[str, Any]) -> list[dict[str, str]]:
     return items
 
 
+_CLEAN_OVERRIDE_RE = re.compile(r"\b(?:whitelisted|whitelist|false\s+positive)\b")
+_NEGATED_BEFORE_RE = re.compile(
+    r"\b(?:not|no|never|removed|deleted|dropped|expired|rejected|no\s+longer)"
+    r"(?:\s+(?:a|an|the|on|in|from|longer|to|be|being|as)){0,3}\s*$"
+)
+_NEGATED_AFTER_RE = re.compile(
+    r"^\s*(?:(?:report|request|claim|entry|flag|status)\s+)?"
+    r"(?:rejected|denied|dismissed|removed|expired|revoked|cleared)\b"
+    r"|^\s*[:=]\s*(?:no|false|none|rejected|denied)\b"
+)
+
+
+def _mentions_clean_override(text: str) -> bool:
+    for match in _CLEAN_OVERRIDE_RE.finditer(text):
+        before = text[max(0, match.start() - 32) : match.start()]
+        after = text[match.end() : match.end() + 28]
+        if _NEGATED_BEFORE_RE.search(before) or _NEGATED_AFTER_RE.search(after):
+            continue
+        return True
+    return False
+
+
 def _clean_list_reasons(items: list[dict[str, str]]) -> list[str]:
     reasons: list[str] = []
     for item in items:
         source = item["source"].lower()
         combined = f"{item['source']} {item['name']} {item['message']}".lower()
-        if (
-            source in {"whitelist", "false_positive"}
-            or "whitelist" in combined
-            or "false positive" in combined
-        ):
+        if source in {"whitelist", "false_positive"} or _mentions_clean_override(combined):
             reason = item["message"] or item["name"] or item["source"]
             if reason:
                 reasons.append(reason)

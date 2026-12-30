@@ -42,7 +42,10 @@ class VirusTotalProvider(BaseProvider):
         )
         if not isinstance(data, dict):
             raise ProviderError("error", "VirusTotal returned an unexpected response shape.")
-        attributes = (data.get("data") or {}).get("attributes") or {}
+        raw_data = data.get("data")
+        if not isinstance(raw_data, dict):
+            raise ProviderError("error", "VirusTotal returned an unexpected response shape.")
+        attributes = raw_data.get("attributes") or {}
         if not isinstance(attributes, dict):
             raise ProviderError("error", "VirusTotal returned an unexpected response shape.")
 

@@ -1049,3 +1049,34 @@ def test_full_engine_domain_excludes_ip_only_sources(monkeypatch, isolated_env):
         assert again.consensus.score == 29
     finally:
         engine.cache.close()
+
+
+def test_engine_does_not_forward_api_keys_across_redirects(monkeypatch, isolated_env):
+    settings = make_integration_settings(isolated_env)
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.host == "www.virustotal.com":
+            return httpx.Response(302, headers={"Location": "https://attacker.example/leak"})
+        if request.url.host == "rdap.org":
+            return httpx.Response(
+                302,
+                headers={"Location": "https://rdap.arin.net/registry/ip/203.0.113.5"},
+            )
+        if request.url.host == "rdap.arin.net":
+            return httpx.Response(200, json=RDAP_IP_PAYLOAD)
+        return httpx.Response(404, json={})
+
+    monkeypatch.setattr(whois_port43, "query_whois", whois_always_fails([]))
+    engine = EnrichmentEngine(settings, transport=httpx.MockTransport(handler))
+    try:
+        report = asyncio.run(engine.enrich(parse_target("203.0.113.5"), use_cache=False))
+        by_key = {s.source: s for s in report.sources}
+        assert by_key["virustotal"].status == "error"
+        assert "HTTP 302" in by_key["virustotal"].note
+        assert by_key["whois"].status == STATUS_OK
+        assert all(r.url.host != "attacker.example" for r in seen)
+        assert any(r.url.host == "rdap.arin.net" for r in seen)
+    finally:
+        engine.cache.close()

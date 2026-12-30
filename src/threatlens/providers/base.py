@@ -73,6 +73,7 @@ async def request_json(
     not_found_message: str | None = None,
     auth_hint: str | None = None,
     timeout: float | None = None,
+    follow_redirects: bool = False,
 ) -> Any:
     """Perform a JSON request and translate HTTP failures into ProviderError."""
     host = urlsplit(url).netloc or "the service"
@@ -83,6 +84,7 @@ async def request_json(
             headers=headers,
             params=params,
             timeout=timeout,
+            follow_redirects=follow_redirects,
         )
     except httpx.TimeoutException as exc:
         raise ProviderError(

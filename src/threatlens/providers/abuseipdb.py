@@ -8,7 +8,7 @@ from urllib.parse import quote
 import httpx
 
 from ..core.models import CATEGORY_THREAT, SourceResult, Target
-from ..core.numbers import safe_int
+from ..core.numbers import clamp, safe_float, safe_int
 from ..core.text import squash
 from ..core.time import iso_to_date
 from .base import BaseProvider, ProviderError, request_json
@@ -54,10 +54,10 @@ class AbuseIPDBProvider(BaseProvider):
         raw_score = payload.get("abuseConfidenceScore")
         if raw_score is None:
             raise ProviderError("error", "AbuseIPDB response did not include a confidence score.")
-        try:
-            score = max(0.0, min(100.0, float(raw_score)))
-        except (TypeError, ValueError) as exc:
-            raise ProviderError("error", "AbuseIPDB returned an invalid confidence score.") from exc
+        parsed_score = safe_float(raw_score)
+        if parsed_score is None:
+            raise ProviderError("error", "AbuseIPDB returned an invalid confidence score.")
+        score = clamp(parsed_score)
 
         total_reports = max(0, safe_int(payload.get("totalReports")))
         reporters = max(0, safe_int(payload.get("numDistinctUsers")))

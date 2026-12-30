@@ -201,6 +201,7 @@ async def fetch_rdap(
         client,
         url,
         not_found_message="No RDAP record found for this indicator.",
+        follow_redirects=True,
     )
     if not isinstance(data, dict):
         raise ProviderError("error", "RDAP returned an unexpected response shape.")

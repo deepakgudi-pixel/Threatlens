@@ -74,7 +74,7 @@ class EnrichmentEngine:
 
         async with httpx.AsyncClient(
             timeout=timeout,
-            follow_redirects=True,
+            follow_redirects=False,
             limits=limits,
             headers=headers,
             transport=self.transport,
