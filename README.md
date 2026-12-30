@@ -24,7 +24,7 @@ Give ThreatLens an IP, domain, URL, or defanged indicator and it queries six pub
 - **Honest scoring semantics** — *missing data is never treated as clean*. Unconfigured, unobserved, or failed feeds cast no vote and reduce confidence instead.
 - **Defang-aware input parsing** — accepts IPv4/IPv6 (including bracketed), domains and IDNs (converted to punycode), URLs, `host:port`, and defanged forms such as `hxxps://evil[.]example[.]com/login`.
 - **Resilient local caching** — SQLite cache with per-source TTLs, stale-on-error fallback, and compact JSONL investigation history.
-- **Minimal, disciplined stack** — only two runtime dependencies (`httpx`, `rich`), layered `src/` architecture, 330 offline tests (≥90% branch coverage), `ruff`, strict `mypy`, and CI on Python 3.10–3.13.
+- **Minimal, disciplined stack** — only two runtime dependencies (`httpx`, `rich`), layered `src/` architecture, 369 offline tests (≥90% branch coverage), `ruff`, strict `mypy`, and CI on Python 3.10–3.13.
 
 ---
 
@@ -186,7 +186,7 @@ cli/ · ui/  ──▶  services/ (engine, cache, history)  ──▶  providers
 Deep-dive docs: [ARCHITECTURE.md](ARCHITECTURE.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ```bash
-make test       # 330 offline tests (pytest)
+make test       # 369 offline tests (pytest)
 make lint       # ruff check + format check
 make typecheck  # strict mypy across src/
 make check      # lint + typecheck + branch coverage (≥90% floor) — matches CI
