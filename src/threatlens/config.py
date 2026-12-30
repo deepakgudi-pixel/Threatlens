@@ -35,6 +35,8 @@ GREYNOISE_API_KEY=
 """
 
 _KEY_LINE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_DOUBLE_QUOTE_ESCAPES = {"\\n": "\n", '\\"': '"', "\\\\": "\\"}
+_DOUBLE_QUOTE_ESCAPE_RE = re.compile(r'\\([n"\\])')
 
 
 def _xdg_dir(env: Mapping[str, str], variable: str, fallback: str) -> Path:
@@ -91,7 +93,10 @@ def parse_env_file(path: Path) -> dict[str, str]:
             quote = value[0]
             value = value[1:-1]
             if quote == '"':
-                value = value.replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+                value = _DOUBLE_QUOTE_ESCAPE_RE.sub(
+                    lambda match: _DOUBLE_QUOTE_ESCAPES[match.group(0)],
+                    value,
+                )
         else:
             # Strip unquoted inline comments introduced by whitespace + '#'.
             value = re.split(r"\s+#", value, maxsplit=1)[0].strip()

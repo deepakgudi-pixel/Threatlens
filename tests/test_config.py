@@ -55,9 +55,20 @@ def test_parse_env_file_handles_quotes_comments_and_exports(tmp_path):
 
 def test_parse_env_file_handles_escaped_newline_and_duplicate_keys(tmp_path):
     path = tmp_path / ".env"
-    path.write_text('A="line1\\nline2"\nB=first\nB=second\n', encoding="utf-8")
+    path.write_text(
+        'A="line1\\nline2"\n'
+        'ESCAPED="\\\\n"\n'
+        'QUOTE="\\\\\\"q"\n'
+        'SLASHES="\\\\\\\\"\n'
+        "B=first\n"
+        "B=second\n",
+        encoding="utf-8",
+    )
     values = parse_env_file(path)
     assert values["A"] == "line1\nline2"
+    assert values["ESCAPED"] == "\\n"
+    assert values["QUOTE"] == '\\"q'
+    assert values["SLASHES"] == "\\\\"
     assert values["B"] == "second"  # last assignment in the same file wins
 
 
